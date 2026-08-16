@@ -258,11 +258,14 @@ export default function App() {
   const [wishlist, setWishlist] = useState(new Set())
   const [banners, setBanners] = useState([])
   const [coupon, setCoupon] = useState({ code: '', applied: null, error: '', busy: false })
+  const [site, setSite] = useState({})
+  const [lastOrder, setLastOrder] = useState(null)
 
   useEffect(() => {
     fetch('/api/health').then((r) => r.json()).then(setHealth).catch(() => {})
     fetch('/api/products').then((r) => r.json()).then((json) => { setProducts(json.data || []); setMode(json.mode || 'demo') }).catch(() => setMode('demo'))
     fetch('/api/banners').then((r) => r.json()).then((j) => setBanners(j.data || [])).catch(() => {})
+    fetch('/api/site').then((r) => r.json()).then((j) => setSite(j.data || {})).catch(() => {})
     if (supabase) {
       supabase.auth.getSession().then(({ data }) => setSession(data.session))
       const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
@@ -345,15 +348,15 @@ export default function App() {
       </header>
 
       <section id="top" className="relative mx-auto max-w-[1400px] overflow-hidden border-b border-[#eeece8] bg-white">
-        {(() => { const hero = banners.find((b) => b.position === 'home_hero'); const heroImage = hero?.image_path || products[0]?.images?.[0]; return (
+        {(() => { const cfg = site.home_hero || {}; const bannerHero = banners.find((b) => b.position === 'home_hero'); const heroImage = cfg.image_url || bannerHero?.image_path || products[0]?.images?.[0]; return (
         <>
         <div className="mx-auto max-w-3xl px-6 pb-12 pt-20 text-center sm:pt-28">
-          <p className="mb-5 text-[10px] font-medium uppercase tracking-[0.3em] text-[#99938b]">{hero?.subtitle || 'The vault · Est. 1998'}</p>
-          <h1 className="font-serif text-5xl leading-[1.05] tracking-[-0.03em] text-[#292724] sm:text-7xl">{hero?.title || <>Discover the stone<br />that speaks to you</>}</h1>
-          <p className="mx-auto mt-5 max-w-md text-sm leading-6 text-[#858078]">Rare, individually certified gemstones — thoughtfully sourced and photographed as they are.</p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3"><a href={hero?.link_url || '#collection'} className="bg-[#2c2925] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-white">{hero?.cta_label || 'Shop gemstones'}</a><a href="/journal" className="border border-[#cfc5b8] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-[#2c2925]">The journal</a></div>
+          <p className="mb-5 text-[10px] font-medium uppercase tracking-[0.3em] text-[#99938b]">{cfg.eyebrow || bannerHero?.subtitle || 'The vault · Est. 1998'}</p>
+          <h1 className="font-serif text-5xl leading-[1.05] tracking-[-0.03em] text-[#292724] sm:text-7xl">{cfg.title || bannerHero?.title || <>Discover the stone<br />that speaks to you</>}</h1>
+          <p className="mx-auto mt-5 max-w-md text-sm leading-6 text-[#858078]">{cfg.subtitle || 'Rare, individually certified gemstones — thoughtfully sourced and photographed as they are.'}</p>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3"><a href={cfg.cta_link || bannerHero?.link_url || '#collection'} className="bg-[#2c2925] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-white">{cfg.cta_label || bannerHero?.cta_label || 'Shop gemstones'}</a><a href="/journal" className="border border-[#cfc5b8] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-[#2c2925]">The journal</a></div>
         </div>
-        {heroImage && <div className="relative mx-auto h-[260px] max-w-4xl overflow-hidden sm:h-[340px]"><img src={heroImage} alt={hero?.title || 'GLI Gems'} className="h-full w-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-white/40 to-transparent" /></div>}
+        {heroImage && <div className="relative mx-auto h-[260px] max-w-4xl overflow-hidden sm:h-[340px]"><img src={heroImage} alt="Hero" className="h-full w-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-white/40 to-transparent" /></div>}
         </>) })()}
       </section>
 
@@ -371,7 +374,7 @@ export default function App() {
       )}
 
       <section className="mx-auto grid max-w-[1400px] grid-cols-2 border-b border-[#eeeae5] sm:grid-cols-4">
-        {[['Curated', 'One stone at a time'], ['Certified', 'Independent labs'], ['Insured', 'Delivered with care'], ['Guided', 'By gem experts']].map(([t, s], i) => <div key={t} className={`px-5 py-6 text-center ${i < 3 ? 'border-r border-[#eeeae5]' : ''}`}><p className="font-serif text-lg">{t}</p><p className="mt-1 text-[9px] uppercase tracking-[0.15em] text-[#9b8d7d]">{s}</p></div>)}
+        {(site.home_features?.items || [['Curated', 'One stone at a time'], ['Certified', 'Independent labs'], ['Insured', 'Delivered with care'], ['Guided', 'By gem experts']].map(([title, subtitle]) => ({ title, subtitle }))).map((item, i, arr) => <div key={i} className={`px-5 py-6 text-center ${i < arr.length - 1 ? 'border-r border-[#eeeae5]' : ''}`}><p className="font-serif text-lg">{item.title}</p><p className="mt-1 text-[9px] uppercase tracking-[0.15em] text-[#9b8d7d]">{item.subtitle}</p></div>)}
       </section>
 
       <section id="collection" className="mx-auto max-w-[1400px] px-5 py-16 lg:px-10">
@@ -393,15 +396,17 @@ export default function App() {
       </section>
 
       <section id="story" className="border-y border-[#eee8df] bg-[#f5f1ea]">
+        {(() => { const s = site.home_story || {}; const storyImg = s.image_url || products.find((p) => p.images?.length)?.images?.[0]; return (
         <div className="mx-auto grid max-w-[1400px] items-center lg:grid-cols-2">
-          <div className="order-2 px-7 py-16 sm:px-14 lg:order-1 lg:px-20"><p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-[#a87d4d]">A little more meaning</p><h2 className="mt-4 max-w-lg font-serif text-4xl leading-tight sm:text-5xl">Not just beautiful.<br /><i className="font-normal">Belonging.</i></h2><p className="mt-6 max-w-md leading-7 text-[#6d6255]">At GLI Gems, we believe the right stone is less a purchase and more a quiet recognition. Every piece is selected for its character, documented for its provenance, and prepared to become part of yours.</p></div>
-          <div className="order-1 h-[380px] lg:order-2 lg:h-[500px]">{products.find((p) => p.images?.length)?.images?.[0] && <img src={products.find((p) => p.images?.length).images[0]} alt="GLI Gems detail" className="h-full w-full object-cover" />}</div>
+          <div className="order-2 px-7 py-16 sm:px-14 lg:order-1 lg:px-20"><p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-[#a87d4d]">{s.eyebrow || 'A little more meaning'}</p><h2 className="mt-4 max-w-lg font-serif text-4xl leading-tight sm:text-5xl">{s.title || 'Not just beautiful. Belonging.'}</h2><p className="mt-6 max-w-md leading-7 text-[#6d6255]">{s.body || 'At GLI Gems, we believe the right stone is less a purchase and more a quiet recognition. Every piece is selected for its character, documented for its provenance, and prepared to become part of yours.'}</p>{s.cta_label && <a href={s.cta_link || '/journal'} className="mt-6 inline-block text-[10px] uppercase tracking-[0.18em] text-[#8f693f]">{s.cta_label} →</a>}</div>
+          <div className="order-1 h-[380px] lg:order-2 lg:h-[500px]">{storyImg && <img src={storyImg} alt="GLI Gems" className="h-full w-full object-cover" />}</div>
         </div>
+        ) })()}
       </section>
 
       <footer className="bg-[#292620] text-[#f4eee5]">
         <div className="mx-auto grid max-w-[1400px] gap-12 px-5 py-16 sm:grid-cols-2 lg:grid-cols-4 lg:px-10">
-          <div><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center bg-[#e8d9c4] font-serif text-[#292620]">GG</span><span className="font-serif text-2xl">GLI <i>Gems</i></span></div><p className="mt-5 max-w-xs text-sm leading-6 text-[#bdb1a3]">A modern gemstone house for stones with a story.</p></div>
+          <div><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center bg-[#e8d9c4] font-serif text-[#292620]">GG</span><span className="font-serif text-2xl">GLI <i>Gems</i></span></div><p className="mt-5 max-w-xs text-sm leading-6 text-[#bdb1a3]">{site.site_footer?.tagline || 'A modern gemstone house for stones with a story.'}</p></div>
           <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Explore</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><p>Gemstones</p><p>Jewellery</p><p>Rudraksha</p><p>New arrivals</p></div></div>
           <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Client care</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><a href="/journal" className="block hover:text-white">Journal</a><a href="/contact" className="block hover:text-white">Contact an expert</a><p>Authenticity</p><p>Shipping & returns</p><a href="/account" className="block hover:text-white">Track an order</a></div></div>
           <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Private appointments</p><p className="mt-5 text-sm leading-6 text-[#bdb1a3]">Let us help you find a stone that feels unmistakably yours.</p><a href="/admin" className="mt-5 inline-block border border-[#6f6253] px-4 py-3 text-[10px] uppercase tracking-[0.16em]">Admin sign-in</a></div>
@@ -430,7 +435,31 @@ export default function App() {
           <div className="mx-auto min-h-screen max-w-5xl px-5 py-6 sm:px-8 lg:px-12">
             <div className="flex items-center justify-between border-b border-[#eee8df] pb-5"><button onClick={() => setShowCheckout(false)} className="flex items-center gap-2 text-[10px] uppercase tracking-[0.16em] text-[#766b5f]"><ChevronLeft size={14} /> Back to bag</button><span className="font-serif text-xl">GG</span><button onClick={() => setShowCheckout(false)}><X size={18} /></button></div>
             {orderPlaced ? (
-              <div className="mx-auto flex max-w-lg flex-col items-center py-24 text-center"><div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#ece6dc]"><Check className="text-[#8f693f]" /></div><h1 className="mt-6 font-serif text-4xl">Thank you for your order</h1><p className="mt-4 text-sm leading-6 text-[#766b5f]">Your request has been received. A GLI Gems advisor will confirm payment and insured delivery details with you shortly.</p><button onClick={() => { setOrderPlaced(false); setShowCheckout(false); setCart([]) }} className="mt-8 bg-[#2c2925] px-6 py-4 text-[10px] uppercase tracking-[0.17em] text-white">Return to the vault</button></div>
+              (() => { const qr = site.payment_qr || {}; const hasQR = qr.image_url || qr.upi_id; return (
+              <div className="mx-auto flex max-w-2xl flex-col items-center py-16 text-center">
+                <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#ece6dc]"><Check className="text-[#8f693f]" /></div>
+                <h1 className="mt-6 font-serif text-4xl">Thank you{lastOrder?.name ? `, ${String(lastOrder.name).split(' ')[0]}` : ''}</h1>
+                <p className="mt-3 text-sm leading-6 text-[#766b5f]">Your order has been received. Please complete payment to finalise it.</p>
+                {lastOrder && <p className="mt-6 font-serif text-3xl">{formatPrice(lastOrder.total)}</p>}
+                {hasQR ? (
+                  <div className="mt-8 w-full max-w-md border border-[#eee8df] bg-white p-6">
+                    <p className="text-[10px] uppercase tracking-[0.24em] text-[#a87d4d]">Pay via UPI</p>
+                    {qr.image_url && <div className="mx-auto mt-5 grid h-64 w-64 place-items-center overflow-hidden bg-white p-3"><img src={qr.image_url} alt="Payment QR" className="h-full w-full object-contain" /></div>}
+                    {qr.upi_id && (
+                      <div className="mt-5 flex items-center justify-between gap-3 border border-[#e1dbd2] p-3 text-sm">
+                        <div className="text-left"><p className="text-[10px] uppercase tracking-[0.14em] text-[#a09385]">UPI ID</p><p className="mt-0.5 font-mono">{qr.upi_id}</p></div>
+                        <button onClick={() => navigator.clipboard.writeText(qr.upi_id)} className="text-[10px] uppercase tracking-[0.14em] text-[#8f693f]">Copy</button>
+                      </div>
+                    )}
+                    {qr.note && <p className="mt-5 text-xs leading-5 text-[#766b5f]">{qr.note}</p>}
+                    {qr.whatsapp && (<a href={`https://wa.me/${String(qr.whatsapp).replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hi ${qr.display_name || 'GLI Gems'}, I have paid ₹${lastOrder?.total?.toLocaleString('en-IN') || ''} for my order. Sending screenshot now.`)}`} target="_blank" rel="noreferrer" className="mt-5 inline-block bg-[#25d366] px-5 py-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white">Confirm on WhatsApp</a>)}
+                  </div>
+                ) : (
+                  <p className="mt-6 text-xs text-[#a09385]">A GLI Gems advisor will contact you shortly with payment details.</p>
+                )}
+                <button onClick={() => { setOrderPlaced(false); setShowCheckout(false); setCart([]); setLastOrder(null) }} className="mt-8 bg-[#2c2925] px-6 py-4 text-[10px] uppercase tracking-[0.17em] text-white">Return to the vault</button>
+              </div>
+              ) })()
             ) : (
               <div className="grid gap-10 py-10 lg:grid-cols-[1fr_360px]">
                 <div>
@@ -452,6 +481,7 @@ export default function App() {
                       coupon_code: coupon.applied?.code || null,
                     }
                     try { await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }) } catch {}
+                    setLastOrder({ total: payload.total, subtotal: payload.subtotal, discount, name: payload.shipping_address?.full_name || '' })
                     setOrderPlaced(true)
                     setCoupon({ code: '', applied: null, error: '', busy: false })
                   }} className="mt-8 space-y-5">

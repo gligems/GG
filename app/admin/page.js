@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
-import { LayoutDashboard, Package, ShoppingCart, Users, Tag, Image as ImageIcon, Star, FileText as FileIcon, BookOpen, Briefcase, Handshake, LifeBuoy, Truck, Settings, Menu, X, Plus, Edit3, Trash2, Upload, Check } from 'lucide-react'
+import { LayoutDashboard, Package, ShoppingCart, Users, Tag, Image as ImageIcon, Star, FileText as FileIcon, BookOpen, Briefcase, Handshake, LifeBuoy, Truck, Settings, Menu, X, Plus, Edit3, Trash2, Upload, Check, Home, QrCode } from 'lucide-react'
 
 const EMPTY_PRODUCT = { name: '', sku: '', product_type: 'gemstone', price: '', stock_quantity: 1, origin: '', carat: '', color: '', clarity: '', treatment: '', natural_synthetic: 'Natural', jewellery_type: '', metal_type: '', metal_purity: '', birthstone: '', astrological_information: '', description: '', short_description: '', published: true, featured: false, best_seller: false, new_arrival: false }
 
@@ -456,6 +456,167 @@ function CustomersView({ supabase }) {
   )
 }
 
+function ImageUploadField({ label, value, onChange, folder = 'general', hint }) {
+  const [busy, setBusy] = useState(false)
+  async function pick(files) {
+    if (!files?.length) return
+    setBusy(true)
+    const fd = new FormData()
+    fd.append('file', files[0])
+    fd.append('folder', folder)
+    const res = await fetch('/api/admin/upload-content', { method: 'POST', body: fd })
+    const json = await res.json()
+    setBusy(false)
+    if (res.ok) onChange(json.url)
+    else alert(json.error || 'Upload failed')
+  }
+  return (
+    <div>
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#84796d]">{label}</p>
+      <div className="mt-2 flex items-start gap-3">
+        <div className="h-24 w-24 shrink-0 overflow-hidden border border-[#e1dbd2] bg-[#f7f5f1]">
+          {value ? <img src={value} alt="" className="h-full w-full object-cover" /> : <div className="grid h-full w-full place-items-center text-[10px] text-[#a09385]">No image</div>}
+        </div>
+        <div className="flex-1 space-y-2">
+          <input value={value || ''} onChange={(e) => onChange(e.target.value)} placeholder="Paste image URL or upload" className="w-full border border-[#e1dbd2] px-3 py-2 text-sm" />
+          <label className="inline-flex cursor-pointer items-center gap-2 border border-[#cfc5b8] px-3 py-2 text-[10px] uppercase tracking-[0.14em]"><Upload size={12} /> {busy ? 'Uploading…' : 'Upload image'}<input type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files)} /></label>
+          {value && <button type="button" onClick={() => onChange('')} className="ml-3 text-[10px] uppercase tracking-[0.14em] text-[#a34d43]">Remove</button>}
+          {hint && <p className="text-[10px] text-[#a09385]">{hint}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const DEFAULT_SITE = {
+  home_hero: { eyebrow: 'The vault · Est. 1998', title: 'Discover the stone that speaks to you', subtitle: 'Rare, individually certified gemstones — thoughtfully sourced and photographed as they are.', cta_label: 'Shop gemstones', cta_link: '#collection', image_url: '' },
+  home_features: { items: [
+    { title: 'Curated', subtitle: 'One stone at a time' },
+    { title: 'Certified', subtitle: 'Independent labs' },
+    { title: 'Insured', subtitle: 'Delivered with care' },
+    { title: 'Guided', subtitle: 'By gem experts' },
+  ] },
+  home_story: { eyebrow: 'A little more meaning', title: 'Not just beautiful. Belonging.', body: 'At GLI Gems, we believe the right stone is less a purchase and more a quiet recognition. Every piece is selected for its character, documented for its provenance, and prepared to become part of yours.', cta_label: 'Our sourcing promise', cta_link: '/journal', image_url: '' },
+  payment_qr: { image_url: '', upi_id: '', display_name: 'GLI Gems', note: 'Scan the QR or pay to the UPI ID above. Share the payment screenshot on WhatsApp to confirm your order.', whatsapp: '' },
+  site_footer: { tagline: 'A modern gemstone house for stones with a story.' },
+}
+
+function HomepageEditor() {
+  const [data, setData] = useState(DEFAULT_SITE)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  useEffect(() => {
+    fetch('/api/site').then((r) => r.json()).then((j) => {
+      const merged = { ...DEFAULT_SITE }
+      for (const k of Object.keys(DEFAULT_SITE)) merged[k] = { ...DEFAULT_SITE[k], ...(j.data?.[k] || {}) }
+      if (j.data?.home_features?.items) merged.home_features.items = j.data.home_features.items
+      setData(merged)
+    }).catch(() => {})
+  }, [])
+
+  function set(section, patch) { setData({ ...data, [section]: { ...data[section], ...patch } }) }
+  function setFeatureItem(i, patch) {
+    const items = data.home_features.items.slice()
+    items[i] = { ...items[i], ...patch }
+    setData({ ...data, home_features: { ...data.home_features, items } })
+  }
+
+  async function save() {
+    setBusy(true); setMsg('')
+    const res = await fetch('/api/site', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+    setBusy(false)
+    if (res.ok) { setMsg('Saved. Changes are live.'); setTimeout(() => setMsg(''), 2500) }
+    else { const j = await res.json(); setMsg(j.error || 'Save failed') }
+  }
+
+  return (
+    <div className="space-y-6">
+      {msg && <div className="border border-[#c4e0c6] bg-[#f2f8f2] px-5 py-3 text-sm text-[#43704c]">{msg}</div>}
+
+      <section className="border border-[#e1dbd2] bg-white">
+        <div className="border-b border-[#eee8df] p-5"><h3 className="font-serif text-xl">Homepage hero</h3><p className="mt-1 text-xs text-[#84796d]">The big headline visitors see first.</p></div>
+        <div className="grid gap-5 p-5 sm:grid-cols-2">
+          <label className="text-xs">Eyebrow (small line above)<input value={data.home_hero.eyebrow || ''} onChange={(e) => set('home_hero', { eyebrow: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs sm:col-span-2">Headline<textarea rows="2" value={data.home_hero.title || ''} onChange={(e) => set('home_hero', { title: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs sm:col-span-2">Subtitle<textarea rows="2" value={data.home_hero.subtitle || ''} onChange={(e) => set('home_hero', { subtitle: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs">CTA button text<input value={data.home_hero.cta_label || ''} onChange={(e) => set('home_hero', { cta_label: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs">CTA link<input value={data.home_hero.cta_link || ''} onChange={(e) => set('home_hero', { cta_link: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" placeholder="#collection or /journal" /></label>
+          <div className="sm:col-span-2"><ImageUploadField label="Hero image" folder="hero" value={data.home_hero.image_url} onChange={(u) => set('home_hero', { image_url: u })} hint="Wide landscape photo, ~2000×1200 px works best" /></div>
+        </div>
+      </section>
+
+      <section className="border border-[#e1dbd2] bg-white">
+        <div className="border-b border-[#eee8df] p-5"><h3 className="font-serif text-xl">Feature strip</h3><p className="mt-1 text-xs text-[#84796d]">Four small cards under the hero.</p></div>
+        <div className="grid gap-5 p-5 sm:grid-cols-2">{data.home_features.items.map((it, i) => (
+          <div key={i} className="border border-[#eee8df] p-4">
+            <p className="text-[10px] uppercase tracking-[0.14em] text-[#84796d]">Card {i + 1}</p>
+            <label className="mt-2 block text-xs">Title<input value={it.title || ''} onChange={(e) => setFeatureItem(i, { title: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+            <label className="mt-3 block text-xs">Subtitle<input value={it.subtitle || ''} onChange={(e) => setFeatureItem(i, { subtitle: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          </div>
+        ))}</div>
+      </section>
+
+      <section className="border border-[#e1dbd2] bg-white">
+        <div className="border-b border-[#eee8df] p-5"><h3 className="font-serif text-xl">Story block</h3><p className="mt-1 text-xs text-[#84796d]">The editorial section further down the page.</p></div>
+        <div className="grid gap-5 p-5 sm:grid-cols-2">
+          <label className="text-xs">Eyebrow<input value={data.home_story.eyebrow || ''} onChange={(e) => set('home_story', { eyebrow: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs">Title<input value={data.home_story.title || ''} onChange={(e) => set('home_story', { title: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs sm:col-span-2">Body<textarea rows="4" value={data.home_story.body || ''} onChange={(e) => set('home_story', { body: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs">CTA label<input value={data.home_story.cta_label || ''} onChange={(e) => set('home_story', { cta_label: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="text-xs">CTA link<input value={data.home_story.cta_link || ''} onChange={(e) => set('home_story', { cta_link: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <div className="sm:col-span-2"><ImageUploadField label="Story image" folder="story" value={data.home_story.image_url} onChange={(u) => set('home_story', { image_url: u })} /></div>
+        </div>
+      </section>
+
+      <section className="border border-[#e1dbd2] bg-white">
+        <div className="border-b border-[#eee8df] p-5"><h3 className="font-serif text-xl">Footer tagline</h3></div>
+        <div className="p-5"><label className="text-xs">Tagline<input value={data.site_footer.tagline || ''} onChange={(e) => set('site_footer', { tagline: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label></div>
+      </section>
+
+      <div className="sticky bottom-0 z-10 -mx-5 border-t border-[#eee8df] bg-[#fffdfa] px-5 py-3 lg:-mx-8 lg:px-8">
+        <button onClick={save} disabled={busy} className="bg-[#2c2925] px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save homepage'}</button>
+      </div>
+    </div>
+  )
+}
+
+function PaymentQRSection() {
+  const [qr, setQr] = useState({ image_url: '', upi_id: '', display_name: 'GLI Gems', note: '', whatsapp: '' })
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  useEffect(() => {
+    fetch('/api/site').then((r) => r.json()).then((j) => { if (j.data?.payment_qr) setQr({ ...qr, ...j.data.payment_qr }) }).catch(() => {})
+    // eslint-disable-next-line
+  }, [])
+
+  async function save() {
+    setBusy(true); setMsg('')
+    const res = await fetch('/api/site', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payment_qr: qr }) })
+    setBusy(false)
+    if (res.ok) { setMsg('Payment settings saved.'); setTimeout(() => setMsg(''), 2500) }
+    else { const j = await res.json(); setMsg(j.error || 'Save failed') }
+  }
+
+  return (
+    <div className="space-y-6">
+      {msg && <div className="border border-[#c4e0c6] bg-[#f2f8f2] px-5 py-3 text-sm text-[#43704c]">{msg}</div>}
+      <section className="border border-[#e1dbd2] bg-white">
+        <div className="border-b border-[#eee8df] p-5"><h3 className="font-serif text-xl">Payment QR</h3><p className="mt-1 text-xs text-[#84796d]">Shown to customers on the "Thank you" screen after they place an order. Works with any UPI/PhonePe/GPay/Paytm QR.</p></div>
+        <div className="grid gap-5 p-5 sm:grid-cols-2">
+          <div className="sm:col-span-2"><ImageUploadField label="QR code image" folder="payment" value={qr.image_url} onChange={(u) => setQr({ ...qr, image_url: u })} hint="Export the QR from your UPI app or bank and upload here." /></div>
+          <label className="text-xs">Display name<input value={qr.display_name || ''} onChange={(e) => setQr({ ...qr, display_name: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" placeholder="e.g. GLI Gems" /></label>
+          <label className="text-xs">UPI ID<input value={qr.upi_id || ''} onChange={(e) => setQr({ ...qr, upi_id: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" placeholder="e.g. gligems@upi" /></label>
+          <label className="text-xs sm:col-span-2">Instructions to customer<textarea rows="3" value={qr.note || ''} onChange={(e) => setQr({ ...qr, note: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" placeholder="Scan and pay the total. Share screenshot to confirm your order." /></label>
+          <label className="text-xs">WhatsApp confirmation number<input value={qr.whatsapp || ''} onChange={(e) => setQr({ ...qr, whatsapp: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" placeholder="+91XXXXXXXXXX" /></label>
+        </div>
+      </section>
+      <button onClick={save} disabled={busy} className="bg-[#2c2925] px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save payment QR'}</button>
+    </div>
+  )
+}
+
 export default function AdminPage() {
   const [supabase] = useState(() => createSupabaseBrowser())
   const [session, setSession] = useState(null)
@@ -520,6 +681,8 @@ export default function AdminPage() {
 
   const nav = [
     { key: 'Dashboard', icon: LayoutDashboard },
+    { key: 'Homepage', icon: Home },
+    { key: 'Payment QR', icon: QrCode },
     { key: 'Products', icon: Package },
     { key: 'Orders', icon: ShoppingCart },
     { key: 'Customers', icon: Users },
@@ -566,6 +729,8 @@ export default function AdminPage() {
           {tab === 'Products' && <ProductEditor />}
           {tab === 'Orders' && <OrdersView supabase={supabase} />}
           {tab === 'Customers' && <CustomersView supabase={supabase} />}
+          {tab === 'Homepage' && <HomepageEditor />}
+          {tab === 'Payment QR' && <PaymentQRSection />}
           {current?.resource && <ResourceEditor resource={current.resource} key={current.resource} />}
         </section>
       </div>
