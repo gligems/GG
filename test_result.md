@@ -157,6 +157,40 @@
 ##     -message: "Applied schema hardening after the first backend report: policy creation is now rerun-safe via guarded drops, and authenticated order/order-item inserts have scoped ownership policies. Retest the schema/API contract."
 ##     -agent: "main"
 ##     -message: "User reported checkout navigation and mobile responsiveness issues, then requested a simpler Flipkart/Amazon-style catalog. Added cart drawer checkout entry, responsive checkout, mobile sizing improvements, removed quick-view modal/overlay, and changed product grid to a simpler two-column mobile commerce layout. ESLint passes."
+##     -agent: "main"
+##     -message: "Implemented a demo inventory control centre with derived ledger balances, SKU generation, products, stock movements, locations, purchasing, QC, manufacturing/BOM, reports, audit-oriented ledger, and responsive admin navigation. Extended Supabase schema with normalized inventory tables, indexes, and admin-only RLS."
+##     -agent: "main"
+##     -message: "Addressed backend review actions: added supplier foreign-key enforcement and a security-definer record_inventory_transaction RPC with row locking, negative-balance prevention, ledger insertion, and audit log insertion."
+## frontend:
+##   - task: "Demo inventory operations workspace"
+##     implemented: true
+##     working: NA
+##     file: "/app/app/page.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: true
+##     status_history:
+##         -working: NA
+##         -agent: "main"
+##         -comment: "Added DEMO / NON-PERSISTENT inventory centre with product/SKU add, ledger-based movement validation, purchasing, QC, BOM/manufacturing actions, location balances, reporting and responsive tables."
+##   - task: "Normalized inventory schema and RLS"
+##     implemented: true
+##     working: NA
+##     file: "/app/supabase/schema.sql"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: true
+##     status_history:
+##         -working: NA
+##         -agent: "main"
+##         -comment: "Added locations, variants, balances, transaction ledger, suppliers, purchase orders, QC, BOM, manufacturing runs and audit logs with indexes and admin-only policies."
+## test_plan:
+##   current_focus:
+##     - "Inventory demo workflow and responsive admin experience"
+##     - "Inventory schema syntax and RLS inspection"
+##   stuck_tasks: []
+##   test_all: false
+##   test_priority: "high_first"
 ## frontend:
 ##   - task: "Checkout flow and simplified responsive product browsing"
 ##     implemented: true
@@ -258,3 +292,34 @@
 ## agent_communication:
 ##     -agent: "testing"
 ##     -message: "Frontend storefront regression passed on required desktop/mobile viewports. Initial selector attempt incorrectly combined an active ruby search with Jewellery filter; after clearing search, all requested flows passed. No implementation changes made."
+
+
+## Backend testing results (testing agent, 2026-02-14 inventory schema/API retest)
+## backend:
+##   - task: "Demo catalog and order API contract"
+##     implemented: true
+##     working: NA
+##     file: "/app/app/api/[[...path]]/route.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: true
+##     status_history:
+##         -working: NA
+##         -agent: "testing"
+##         -comment: "Re-ran /app/backend_test.py against the required public NEXT_PUBLIC_BASE_URL/api endpoint. All seven checks (health, products, valid/malformed orders, and unknown GET/POST routes) received HTTP 403 with empty/non-JSON bodies, so live API behavior remains blocked by external ingress before Next.js. Static route diff shows only the existing products/health/orders handlers; no inventory API routes were added or existing handlers changed."
+##   - task: "Normalized inventory schema and RLS"
+##     implemented: true
+##     working: false
+##     file: "/app/supabase/schema.sql"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: true
+##     status_history:
+##         -working: false
+##         -agent: "testing"
+##         -comment: "Static inspection confirms normalized inventory tables for locations, variants, balances, transactions, suppliers, purchasing, QC, BOM/components, manufacturing runs, and audit logs; relevant indexes, RLS enablement, admin-only policies, and guarded policy drops are present. Critical integrity gap: inventory_transactions permits negative/positive quantities but there is no trigger/function or constraint tying transactions to inventory_balances, so negative stock cannot be prevented/enforced by this schema alone. Also product_variants.supplier_id is a bare UUID with no foreign-key reference to suppliers (the table is declared later), leaving supplier references unenforced. No obvious PostgreSQL syntax error was found from static parsing; live Supabase execution was unavailable without credentials."
+## metadata:
+##   test_sequence: 5
+## agent_communication:
+##     -agent: "testing"
+##     -message: "Inventory schema coverage/RLS/idempotent policy drops passed static inspection, but negative-stock protection is not implemented at database level and product_variants.supplier_id lacks a FK. API verification remains blocked by required public ingress returning 403 for every request; existing route source remains unchanged and has no inventory endpoints."
