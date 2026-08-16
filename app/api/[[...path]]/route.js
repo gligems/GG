@@ -43,12 +43,20 @@ export async function GET(request) {
         const supabase = await createSupabaseServer()
         const { data, error } = await supabase
           .from('products')
-          .select('*')
+          .select('*, product_media(storage_path, alt_text, sort_order)')
           .eq('published', true)
           .order('created_at', { ascending: false })
           .limit(60)
         if (!error && data && data.length > 0) {
-          return NextResponse.json({ data, mode: 'supabase' })
+          const shaped = data.map((p) => ({
+            ...p,
+            images: (p.product_media || [])
+              .slice()
+              .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+              .map((m) => m.storage_path)
+              .filter(Boolean),
+          }))
+          return NextResponse.json({ data: shaped, mode: 'supabase' })
         }
         if (error) {
           return NextResponse.json({ data: demoProducts, mode: 'demo', reason: error.message })
