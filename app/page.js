@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Heart, Menu, Search, ShoppingBag, SlidersHorizontal, User, X, ZoomIn } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Heart, Menu, Search, ShoppingBag, SlidersHorizontal, Star, Tag, User, X, ZoomIn } from 'lucide-react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1543295204-2ae345412549?crop=entropy&cs=srgb&fm=jpg&q=85&w=800'
@@ -38,7 +38,71 @@ function ProductCard({ product, onAdd, onOpen, wishlist, onToggleWishlist }) {
   )
 }
 
-function ProductDetailModal({ product, onClose, onAdd, wishlist, onToggleWishlist }) {
+function StarRow({ value, size = 14, onChange }) {
+  return (
+    <div className="flex gap-0.5">{[1, 2, 3, 4, 5].map((n) => (
+      <button key={n} type="button" onClick={onChange ? () => onChange(n) : undefined} disabled={!onChange} aria-label={`${n} star`}>
+        <Star size={size} fill={n <= value ? '#a87d4d' : 'none'} className={n <= value ? 'text-[#a87d4d]' : 'text-[#c8bfae]'} />
+      </button>
+    ))}</div>
+  )
+}
+
+function ReviewsSection({ productId, session }) {
+  const [reviews, setReviews] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState({ rating: 5, title: '', body: '', reviewer_name: session?.user?.user_metadata?.full_name || '' })
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    fetch(`/api/reviews?product_id=${productId}`).then((r) => r.json()).then((j) => { setReviews(j.data || []); setLoading(false) })
+  }, [productId])
+
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setMsg('')
+    const res = await fetch('/api/reviews', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, product_id: productId }) })
+    const j = await res.json()
+    setBusy(false)
+    if (res.ok) { setMsg(j.message || 'Thanks! Pending approval.'); setForm({ rating: 5, title: '', body: '', reviewer_name: form.reviewer_name }); setShowForm(false); setTimeout(() => setMsg(''), 3500) }
+    else setMsg(j.error || 'Something went wrong')
+  }
+
+  const avg = reviews.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : null
+  return (
+    <div className="mt-12 border-t border-[#eee8df] pt-8">
+      <div className="flex items-center justify-between">
+        <div><p className="text-[10px] uppercase tracking-[0.24em] text-[#a87d4d]">Client reviews</p><h3 className="mt-2 font-serif text-2xl">{reviews.length} review{reviews.length !== 1 && 's'} {avg && <span className="ml-2 text-sm text-[#84796d]">· {avg} avg</span>}</h3></div>
+        <button onClick={() => setShowForm(!showForm)} className="border border-[#cfc5b8] px-4 py-2 text-[10px] uppercase tracking-[0.14em]">{showForm ? 'Cancel' : 'Write a review'}</button>
+      </div>
+      {msg && <p className="mt-3 text-sm text-[#4a7047]">{msg}</p>}
+      {showForm && (
+        <form onSubmit={submit} className="mt-6 border border-[#eee8df] bg-white p-5">
+          <label className="block text-xs">Your name<input required value={form.reviewer_name} onChange={(e) => setForm({ ...form, reviewer_name: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <div className="mt-4"><p className="text-xs">Rating</p><div className="mt-2"><StarRow value={form.rating} size={22} onChange={(n) => setForm({ ...form, rating: n })} /></div></div>
+          <label className="mt-4 block text-xs">Title<input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <label className="mt-4 block text-xs">Your review<textarea required rows="4" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
+          <button disabled={busy} className="mt-5 bg-[#2c2925] px-5 py-3 text-[10px] uppercase tracking-[0.16em] text-white disabled:opacity-60">{busy ? 'Submitting…' : 'Submit review'}</button>
+          <p className="mt-3 text-[10px] text-[#a09385]">Reviews appear after approval by our team.</p>
+        </form>
+      )}
+      <div className="mt-6 space-y-5">
+        {loading && <p className="text-sm text-[#84796d]">Loading…</p>}
+        {!loading && reviews.length === 0 && <p className="text-sm text-[#84796d]">No reviews yet — be the first to share your impression.</p>}
+        {reviews.map((r) => (
+          <div key={r.id} className="border-b border-[#eee8df] pb-5">
+            <div className="flex items-center justify-between"><div><StarRow value={r.rating} /><p className="mt-2 font-serif text-lg">{r.title || 'A satisfied client'}</p></div><span className="text-[10px] uppercase tracking-[0.14em] text-[#a09385]">{new Date(r.created_at).toLocaleDateString()}</span></div>
+            {r.body && <p className="mt-2 text-sm leading-6 text-[#5f574c]">{r.body}</p>}
+            <p className="mt-2 text-[10px] uppercase tracking-[0.16em] text-[#9b8d7d]">{r.reviewer_name || 'Anonymous'}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ProductDetailModal({ product, onClose, onAdd, wishlist, onToggleWishlist, session }) {
   const [activeIdx, setActiveIdx] = useState(0)
   const [zoom, setZoom] = useState(false)
   const [certLoading, setCertLoading] = useState(false)
@@ -120,6 +184,7 @@ function ProductDetailModal({ product, onClose, onAdd, wishlist, onToggleWishlis
                 <button className="flex-1 border border-[#cfc5b8] px-6 py-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#2c2925]">Request certificate</button>
               )}
             </div>
+            <ReviewsSection productId={product.id} session={session} />
           </div>
         </div>
       </div>
@@ -191,10 +256,13 @@ export default function App() {
   const [openProduct, setOpenProduct] = useState(null)
   const [session, setSession] = useState(null)
   const [wishlist, setWishlist] = useState(new Set())
+  const [banners, setBanners] = useState([])
+  const [coupon, setCoupon] = useState({ code: '', applied: null, error: '', busy: false })
 
   useEffect(() => {
     fetch('/api/health').then((r) => r.json()).then(setHealth).catch(() => {})
     fetch('/api/products').then((r) => r.json()).then((json) => { setProducts(json.data || []); setMode(json.mode || 'demo') }).catch(() => setMode('demo'))
+    fetch('/api/banners').then((r) => r.json()).then((j) => setBanners(j.data || [])).catch(() => {})
     if (supabase) {
       supabase.auth.getSession().then(({ data }) => setSession(data.session))
       const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
@@ -265,7 +333,7 @@ export default function App() {
           <button className="lg:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">{menuOpen ? <X /> : <Menu />}</button>
           <a href="#top" className="flex flex-col items-center leading-none"><span className="font-serif text-[18px] tracking-[0.28em] text-[#3c3935]">GG</span><span className="mt-1 text-[7px] uppercase tracking-[0.34em] text-[#99938b]">GLI Gems</span></a>
           <nav className={`${menuOpen ? 'absolute left-0 right-0 top-[68px] flex' : 'hidden'} flex-col gap-5 border-b border-[#eee8df] bg-[#fffdfa] p-6 text-xs uppercase tracking-[0.18em] lg:static lg:flex lg:flex-row lg:border-0 lg:bg-transparent lg:p-0`}>
-            <a href="#collection" className="hover:text-[#a87d4d]">Gemstones</a><a href="#collection" className="hover:text-[#a87d4d]">Jewellery</a><a href="#story" className="hover:text-[#a87d4d]">Our story</a><a href="/account" className="hover:text-[#a87d4d]">Account</a><a href="/admin" className="hover:text-[#a87d4d]">Admin</a>
+            <a href="#collection" className="hover:text-[#a87d4d]">Gemstones</a><a href="#collection" className="hover:text-[#a87d4d]">Jewellery</a><a href="/journal" className="hover:text-[#a87d4d]">Journal</a><a href="/contact" className="hover:text-[#a87d4d]">Contact</a><a href="/account" className="hover:text-[#a87d4d]">Account</a><a href="/admin" className="hover:text-[#a87d4d]">Admin</a>
           </nav>
           <div className="flex items-center gap-4">
             <button aria-label="Search" onClick={() => document.getElementById('search')?.focus()}><Search size={15} strokeWidth={1.4} /></button>
@@ -277,14 +345,30 @@ export default function App() {
       </header>
 
       <section id="top" className="relative mx-auto max-w-[1400px] overflow-hidden border-b border-[#eeece8] bg-white">
+        {(() => { const hero = banners.find((b) => b.position === 'home_hero'); const heroImage = hero?.image_path || products[0]?.images?.[0]; return (
+        <>
         <div className="mx-auto max-w-3xl px-6 pb-12 pt-20 text-center sm:pt-28">
-          <p className="mb-5 text-[10px] font-medium uppercase tracking-[0.3em] text-[#99938b]">The vault · Est. 1998</p>
-          <h1 className="font-serif text-5xl leading-[1.05] tracking-[-0.03em] text-[#292724] sm:text-7xl">Discover the stone<br />that speaks to you</h1>
+          <p className="mb-5 text-[10px] font-medium uppercase tracking-[0.3em] text-[#99938b]">{hero?.subtitle || 'The vault · Est. 1998'}</p>
+          <h1 className="font-serif text-5xl leading-[1.05] tracking-[-0.03em] text-[#292724] sm:text-7xl">{hero?.title || <>Discover the stone<br />that speaks to you</>}</h1>
           <p className="mx-auto mt-5 max-w-md text-sm leading-6 text-[#858078]">Rare, individually certified gemstones — thoughtfully sourced and photographed as they are.</p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3"><a href="#collection" className="bg-[#2c2925] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-white">Shop gemstones</a><a href="#story" className="border border-[#cfc5b8] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-[#2c2925]">Explore the house</a></div>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3"><a href={hero?.link_url || '#collection'} className="bg-[#2c2925] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-white">{hero?.cta_label || 'Shop gemstones'}</a><a href="/journal" className="border border-[#cfc5b8] px-6 py-3.5 text-[10px] uppercase tracking-[0.18em] text-[#2c2925]">The journal</a></div>
         </div>
-        {products[0]?.images?.[0] && <div className="relative mx-auto h-[260px] max-w-4xl overflow-hidden sm:h-[340px]"><img src={products[0].images[0]} alt={products[0].name} className="h-full w-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-white/40 to-transparent" /></div>}
+        {heroImage && <div className="relative mx-auto h-[260px] max-w-4xl overflow-hidden sm:h-[340px]"><img src={heroImage} alt={hero?.title || 'GLI Gems'} className="h-full w-full object-cover" /><div className="absolute inset-0 bg-gradient-to-t from-white/40 to-transparent" /></div>}
+        </>) })()}
       </section>
+
+      {banners.filter((b) => b.position === 'home_secondary').length > 0 && (
+        <section className="mx-auto grid max-w-[1400px] gap-4 border-b border-[#eeeae5] p-5 sm:grid-cols-2 lg:grid-cols-3 lg:p-10">
+          {banners.filter((b) => b.position === 'home_secondary').map((b) => (
+            <a key={b.id} href={b.link_url || '#collection'} className="group relative block aspect-[3/2] overflow-hidden bg-[#f5f1ea]">
+              {b.image_path && <img src={b.image_path} alt={b.title || ''} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />}
+              <div className="absolute inset-0 flex items-end bg-gradient-to-t from-black/60 to-transparent p-5 text-white">
+                <div><p className="text-[10px] uppercase tracking-[0.2em]">{b.subtitle}</p><p className="mt-1 font-serif text-2xl">{b.title}</p>{b.cta_label && <p className="mt-2 text-[10px] uppercase tracking-[0.16em]">{b.cta_label} →</p>}</div>
+              </div>
+            </a>
+          ))}
+        </section>
+      )}
 
       <section className="mx-auto grid max-w-[1400px] grid-cols-2 border-b border-[#eeeae5] sm:grid-cols-4">
         {[['Curated', 'One stone at a time'], ['Certified', 'Independent labs'], ['Insured', 'Delivered with care'], ['Guided', 'By gem experts']].map(([t, s], i) => <div key={t} className={`px-5 py-6 text-center ${i < 3 ? 'border-r border-[#eeeae5]' : ''}`}><p className="font-serif text-lg">{t}</p><p className="mt-1 text-[9px] uppercase tracking-[0.15em] text-[#9b8d7d]">{s}</p></div>)}
@@ -319,13 +403,13 @@ export default function App() {
         <div className="mx-auto grid max-w-[1400px] gap-12 px-5 py-16 sm:grid-cols-2 lg:grid-cols-4 lg:px-10">
           <div><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center bg-[#e8d9c4] font-serif text-[#292620]">GG</span><span className="font-serif text-2xl">GLI <i>Gems</i></span></div><p className="mt-5 max-w-xs text-sm leading-6 text-[#bdb1a3]">A modern gemstone house for stones with a story.</p></div>
           <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Explore</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><p>Gemstones</p><p>Jewellery</p><p>Rudraksha</p><p>New arrivals</p></div></div>
-          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Client care</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><p>Authenticity</p><p>Shipping & returns</p><p>Contact an expert</p><a href="/account" className="block">Track an order</a></div></div>
+          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Client care</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><a href="/journal" className="block hover:text-white">Journal</a><a href="/contact" className="block hover:text-white">Contact an expert</a><p>Authenticity</p><p>Shipping & returns</p><a href="/account" className="block hover:text-white">Track an order</a></div></div>
           <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Private appointments</p><p className="mt-5 text-sm leading-6 text-[#bdb1a3]">Let us help you find a stone that feels unmistakably yours.</p><a href="/admin" className="mt-5 inline-block border border-[#6f6253] px-4 py-3 text-[10px] uppercase tracking-[0.16em]">Admin sign-in</a></div>
         </div>
         <div className="mx-auto flex max-w-[1400px] justify-between border-t border-[#494239] px-5 py-5 text-[10px] uppercase tracking-[0.15em] text-[#9f9589] lg:px-10"><span>© 2026 GLI Gems</span><span>{supaLive ? `● Supabase live · ${products.length} products` : '● Demo mode'}</span></div>
       </footer>
 
-      {openProduct && <ProductDetailModal product={openProduct} onClose={() => setOpenProduct(null)} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={onToggleWishlist} />}
+      {openProduct && <ProductDetailModal product={openProduct} onClose={() => setOpenProduct(null)} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={onToggleWishlist} session={session} />}
       <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} filters={filters} setFilters={setFilters} products={products} />
       {notice && <div className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 bg-[#2c2925] px-5 py-3 text-center text-sm text-white shadow-lg"><Check size={16} className="shrink-0 text-[#d3b182]" /> {notice}</div>}
 
@@ -356,15 +440,20 @@ export default function App() {
                   <form onSubmit={async (e) => {
                     e.preventDefault()
                     const form = new FormData(e.currentTarget)
+                    const subtotal = cart.reduce((t, p) => t + Number(p.price || 0), 0)
+                    const discount = coupon.applied?.discount || 0
                     const payload = {
-                      subtotal: cart.reduce((t, p) => t + Number(p.price || 0), 0),
-                      total: cart.reduce((t, p) => t + Number(p.price || 0), 0),
+                      subtotal,
+                      total: Math.max(0, subtotal - discount),
                       shipping_address: Object.fromEntries(form.entries()),
                       order_notes: form.get('notes'),
                       items: cart.map((p) => ({ product_id: p.id, sku: p.sku, name: p.name, quantity: 1, price: p.price })),
+                      coupon_id: coupon.applied?.id || null,
+                      coupon_code: coupon.applied?.code || null,
                     }
                     try { await fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }) } catch {}
                     setOrderPlaced(true)
+                    setCoupon({ code: '', applied: null, error: '', busy: false })
                   }} className="mt-8 space-y-5">
                     <div className="grid gap-5 sm:grid-cols-2"><label className="text-xs text-[#675d52]">Full name<input name="full_name" required className="mt-2 w-full border border-[#e5e2dd] bg-white px-3 py-3 outline-none focus:border-[#a87d4d]" /></label><label className="text-xs text-[#675d52]">Email<input name="email" required type="email" className="mt-2 w-full border border-[#e5e2dd] bg-white px-3 py-3 outline-none focus:border-[#a87d4d]" /></label></div>
                     <label className="block text-xs text-[#675d52]">Phone<input name="phone" required type="tel" className="mt-2 w-full border border-[#e5e2dd] bg-white px-3 py-3 outline-none focus:border-[#a87d4d]" /></label>
@@ -373,7 +462,37 @@ export default function App() {
                     <button className="w-full bg-[#2c2925] py-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-white">Place order enquiry</button>
                   </form>
                 </div>
-                <div className="h-fit border border-[#eee8df] bg-white p-5"><p className="text-[10px] uppercase tracking-[0.2em] text-[#99938b]">Order summary</p><div className="mt-5 space-y-4">{cart.map((product, index) => <div key={`${product.id}-summary-${index}`} className="flex justify-between gap-3 text-sm"><span className="leading-5">{product.name}</span><span className="shrink-0">{formatPrice(product.price)}</span></div>)}</div><div className="mt-5 flex justify-between border-t border-[#eee8df] pt-5 text-sm font-semibold"><span>Total</span><span>{formatPrice(cart.reduce((t, p) => t + Number(p.price || 0), 0))}</span></div></div>
+                <div className="h-fit border border-[#eee8df] bg-white p-5"><p className="text-[10px] uppercase tracking-[0.2em] text-[#99938b]">Order summary</p><div className="mt-5 space-y-4">{cart.map((product, index) => <div key={`${product.id}-summary-${index}`} className="flex justify-between gap-3 text-sm"><span className="leading-5">{product.name}</span><span className="shrink-0">{formatPrice(product.price)}</span></div>)}</div>
+                  {(() => { const subtotal = cart.reduce((t, p) => t + Number(p.price || 0), 0); const discount = coupon.applied?.discount || 0; const total = Math.max(0, subtotal - discount); return (
+                    <>
+                      <div className="mt-5 border-t border-[#eee8df] pt-4">
+                        {coupon.applied ? (
+                          <div className="flex items-start justify-between gap-3 rounded border border-[#c4e0c6] bg-[#f2f8f2] p-3 text-xs">
+                            <div className="flex items-start gap-2"><Tag size={14} className="mt-0.5 text-[#43704c]" /><div><p className="font-semibold text-[#43704c]">{coupon.applied.code} applied</p><p className="mt-0.5 text-[10px] text-[#5f7c62]">{coupon.applied.description || (coupon.applied.discount_type === 'percent' ? `${coupon.applied.discount_value}% off` : `Flat ₹${coupon.applied.discount_value} off`)}</p></div></div>
+                            <button type="button" onClick={() => setCoupon({ code: '', applied: null, error: '', busy: false })} className="text-[10px] uppercase tracking-[0.14em] text-[#43704c]">Remove</button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            <input value={coupon.code} onChange={(e) => setCoupon({ ...coupon, code: e.target.value.toUpperCase(), error: '' })} placeholder="Coupon code" className="flex-1 border border-[#e1dbd2] px-3 py-2 text-sm uppercase tracking-wide" />
+                            <button type="button" disabled={!coupon.code || coupon.busy} onClick={async () => {
+                              setCoupon({ ...coupon, busy: true, error: '' })
+                              const res = await fetch('/api/coupons/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: coupon.code, subtotal }) })
+                              const j = await res.json()
+                              if (res.ok) setCoupon({ code: '', applied: j, error: '', busy: false })
+                              else setCoupon({ ...coupon, error: j.error || 'Invalid code', busy: false })
+                            }} className="bg-[#2c2925] px-4 py-2 text-[10px] uppercase tracking-[0.14em] text-white disabled:opacity-40">{coupon.busy ? '…' : 'Apply'}</button>
+                          </div>
+                        )}
+                        {coupon.error && <p className="mt-2 text-xs text-[#a34d43]">{coupon.error}</p>}
+                      </div>
+                      <div className="mt-4 space-y-2 border-t border-[#eee8df] pt-4 text-sm">
+                        <div className="flex justify-between text-[#84796d]"><span>Subtotal</span><span>{formatPrice(subtotal)}</span></div>
+                        {discount > 0 && <div className="flex justify-between text-[#43704c]"><span>Discount ({coupon.applied.code})</span><span>−{formatPrice(discount)}</span></div>}
+                        <div className="flex justify-between border-t border-[#eee8df] pt-2 font-semibold"><span>Total</span><span>{formatPrice(total)}</span></div>
+                      </div>
+                    </>
+                  ) })()}
+                </div>
               </div>
             )}
           </div>
