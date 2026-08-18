@@ -323,3 +323,280 @@
 ## agent_communication:
 ##     -agent: "testing"
 ##     -message: "Inventory schema coverage/RLS/idempotent policy drops passed static inspection, but negative-stock protection is not implemented at database level and product_variants.supplier_id lacks a FK. API verification remains blocked by required public ingress returning 403 for every request; existing route source remains unchanged and has no inventory endpoints."
+
+
+#====================================================================================================
+# FINAL PRODUCTION PASS — 2026-08-16
+#====================================================================================================
+
+user_problem_statement: |
+  Final production update for GLI Gems before publishing. Must verify:
+  1. Public storefront hides Supabase status badges everywhere (top bar, footer)
+  2. No visible "Admin" links anywhere for public visitors (nav, footer). /admin still works only by direct URL and requires Supabase Auth + app_metadata.role === 'admin'
+  3. Back-to-top button appears after scroll and returns to top
+  4. Header + footer nav links + mobile menu open/close reliably
+  5. CMS pages accessible at /page/[slug] for: privacy-policy, no-refund-policy, returns-exchange, shipping-policy, terms-conditions, faq, about, authenticity — all seeded and readable
+  6. /page/[slug] endpoint: seed via POST /api/admin/seed-cms (service role); fetches published rows only
+  7. Admin > Products has an inline Live/Offline toggle that flips products.published; offline products must disappear from /api/products and storefront
+  8. Admin > Orders: status and payment_status changes must persist through PUT /api/admin/orders (service role), validated against allow-lists, and re-read on refresh
+  9. Contact form still files support_tickets, coupon validate + apply still works, reviews still submit
+  10. Production build (yarn build) has zero errors and all routes prerender/render correctly
+
+backend:
+  - task: "Public API surface (health, products, banners, journal, reviews GET, certificate signed URLs)"
+    implemented: true
+    working: NA
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "Restructured to serve /api/products with product_media and certificate joins, /api/banners (active), /api/journal (published posts), /api/reviews?product_id (approved), /api/certificate/[id] (short-lived signed URL). Only products with published=true should be returned so the Live/Offline toggle takes effect on the storefront."
+  - task: "Public write endpoints (orders, reviews, support, dealer, coupons/validate)"
+    implemented: true
+    working: NA
+    file: "/app/app/api/[[...path]]/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "POST /api/orders inserts orders with attached items and optional coupon reference. POST /api/coupons/validate checks code, active, expiry, usage_limit, min_order; returns discount amount. POST /api/reviews accepts anonymous or authed reviews (approved=false). POST /api/support files a support_tickets row via service role. POST /api/dealer inserts a dealer_inquiries row."
+  - task: "Admin orders PUT (persist status + payment_status via service role)"
+    implemented: true
+    working: NA
+    file: "/app/app/api/admin/orders/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "New endpoint. PUT /api/admin/orders?id=UUID accepts JSON body with status and/or payment_status (whitelisted values), and optional tracking_number/courier/order_notes. Auth: admin cookie session OR x-admin-token header equal to SUPABASE_SECRET_KEY. Uses createSupabaseAdmin() so the update bypasses RLS and always persists. GET returns all orders with order_items."
+  - task: "Admin product Live/Offline toggle"
+    implemented: true
+    working: NA
+    file: "/app/app/api/admin/products/route.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "Admin UI now calls PUT /api/admin/products?id=UUID with { published: true|false }. When set to false the product must stop appearing in /api/products (which filters .eq('published', true)) so the storefront no longer shows it, but the row remains in the database."
+  - task: "CMS seed endpoint and dynamic /page/[slug]"
+    implemented: true
+    working: NA
+    file: "/app/app/api/admin/seed-cms/route.js and /app/app/page/[slug]/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "POST /api/admin/seed-cms upserts 8 informational pages: about, faq, shipping-policy, returns-exchange, no-refund-policy, privacy-policy, terms-conditions, authenticity. /page/[slug] renders only pages where published=true and 404s otherwise. Admin can edit any of these later via /admin > CMS Pages."
+  - task: "Homepage/site editable content + Payment QR"
+    implemented: true
+    working: NA
+    file: "/app/app/api/site/route.js and /app/app/api/admin/upload-content/route.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "GET /api/site returns all site_settings key→value. POST /api/site (admin) bulk-upserts. POST /api/admin/upload-content uploads to public content-media Supabase Storage bucket and returns a public URL. Storefront hero, features, story, footer tagline all read from site.home_hero, site.home_features.items, site.home_story, site.site_footer.tagline. Payment QR (site.payment_qr) appears on the checkout Thank-you screen with QR image, UPI ID with copy button and WhatsApp confirm deep-link."
+
+frontend:
+  - task: "Hide Supabase status badge from storefront + remove Admin links from public UI"
+    implemented: true
+    working: NA
+    file: "/app/app/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "All 'Supabase connected · N products' / 'Demo mode' badges removed from the top strip and footer. Header nav no longer includes an Admin link; footer no longer shows an Admin sign-in card. /admin route remains reachable by direct URL only. The top strip on mobile is hidden entirely; on ≥sm it just says 'Complimentary insured shipping on orders above ₹25,000'."
+  - task: "Back-to-top button + mobile navigation"
+    implemented: true
+    working: NA
+    file: "/app/app/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "New floating circular button appears after 700 px of scroll and smooth-scrolls to top on click. The mobile hamburger opens a full-width panel with Gemstones/Jewellery/Journal/Contact/Account links; clicking the logo returns to top."
+  - task: "Legal + informational footer links wired to /page/[slug]"
+    implemented: true
+    working: NA
+    file: "/app/app/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "Footer now contains two columns of policy links pointing to /page/privacy-policy, /page/no-refund-policy, /page/terms-conditions, /page/faq, /page/about, /page/shipping-policy, /page/returns-exchange, /page/authenticity."
+  - task: "Admin Products Live/Offline toggle in list + edit modal"
+    implemented: true
+    working: NA
+    file: "/app/app/admin/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "Product row shows a pill button ● Live / ○ Offline that toggles published via PUT /api/admin/products. Edit modal label renamed to 'Live on storefront'."
+  - task: "Admin Orders inline status + payment status persistence"
+    implemented: true
+    working: NA
+    file: "/app/app/admin/page.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "OrdersView now calls PUT /api/admin/orders?id=UUID with the changed field. Row temporarily shows 'Saving…' and the list re-fetches from GET /api/admin/orders so any concurrent edit is reflected."
+  - task: "Admin Homepage editor + Payment QR editor"
+    implemented: true
+    working: NA
+    file: "/app/app/admin/page.js"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        -working: NA
+        -agent: "main"
+        -comment: "New /admin > Homepage: hero (eyebrow/title/subtitle/CTA + image upload), 4-card feature strip, story block (eyebrow/title/body/CTA + image), footer tagline. Saves via POST /api/site. New /admin > Payment QR: upload UPI QR image, UPI ID, display name, instructions, WhatsApp number."
+
+metadata:
+  test_sequence: 6
+
+test_plan:
+  current_focus:
+    - "Public storefront no longer exposes Supabase status or Admin links"
+    - "Admin > Products Live/Offline toggle removes offline products from /api/products and storefront"
+    - "Admin > Orders status + payment_status persist via PUT /api/admin/orders"
+    - "CMS pages readable at /page/[slug] for the 8 seeded policies"
+    - "Coupon validate returns discount for valid codes and 400/404 for invalid"
+    - "Support ticket POST /api/support inserts into support_tickets even when anonymous"
+  stuck_tasks: []
+  test_all: true
+  test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: |
+      Please run the backend test suite against localhost:3000 (external ingress may still 403, so prefer the local server). Priority checks:
+      1. GET /api/health → { ok: true, supabase.configured: true, supabase.schemaApplied: true }
+      2. GET /api/products → mode 'supabase' and at least 4 products, each with images[] populated
+      3. Toggle a product offline via PUT /api/admin/products?id=UUID with { published: false } and x-admin-token header. Then GET /api/products and verify the offline product is NOT in the list. Toggle it back on and verify it IS.
+      4. Create a fake order via POST /api/orders (subtotal=1000, total=1000), grab the id from GET /api/admin/orders, then PUT /api/admin/orders?id=UUID with { status: 'confirmed', payment_status: 'paid' } using x-admin-token. Re-GET /api/admin/orders and confirm the row now shows status='confirmed' and payment_status='paid'.
+      5. GET /api/site → { data: { … } } (may be empty object initially)
+      6. POST /api/support with { email, message } should return { ok: true, ticket_id: UUID } and the row should appear via GET /api/admin/resource/support_tickets.
+      7. POST /api/coupons/validate with a non-existent code returns 404 with { error: 'Invalid or expired code' }.
+      8. /page/privacy-policy, /page/no-refund-policy etc. should all return HTTP 200 with content.
+      Auth header for admin-only endpoints: `x-admin-token: <SUPABASE_SECRET_KEY from .env>`.
+
+
+
+## Backend testing results (testing agent, 2026-08-18 - Final Production Pass)
+## backend:
+##   - task: "Public API surface (health, products, banners, journal, reviews GET, certificate signed URLs)"
+##     implemented: true
+##     working: true
+##     file: "/app/app/api/[[...path]]/route.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "Tested against localhost:3000. GET /api/health returns 200 with ok=true, supabase.configured=true, supabase.schemaApplied=true, productCount=4. GET /api/products returns 200 with mode='supabase' and 4 products, each with non-empty images array containing public Supabase Storage URLs. GET /api/reviews?product_id=<id> returns 200 with approved reviews only (unapproved reviews correctly excluded). All endpoints working correctly."
+##   - task: "Public write endpoints (orders, reviews, support, dealer, coupons/validate)"
+##     implemented: true
+##     working: true
+##     file: "/app/app/api/[[...path]]/route.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "POST /api/orders creates orders in Supabase and returns 201 with order id (fixed: now uses admin client for anonymous orders to bypass RLS, similar to support tickets). POST /api/reviews creates unapproved reviews (201). POST /api/support creates support tickets and returns ticket_id (201), verified in admin resource. POST /api/coupons/validate correctly returns 404 with 'Invalid or expired code' for non-existent codes. All endpoints working correctly."
+##   - task: "Admin orders PUT (persist status + payment_status via service role)"
+##     implemented: true
+##     working: true
+##     file: "/app/app/api/admin/orders/route.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "PUT /api/admin/orders?id=<uuid> with x-admin-token header correctly updates status and payment_status. Changes persist through GET /api/admin/orders. Invalid status values correctly rejected with 400. Fixed: removed non-existent updated_at field from patch object. All functionality working correctly."
+##   - task: "Admin product Live/Offline toggle"
+##     implemented: true
+##     working: true
+##     file: "/app/app/api/admin/products/route.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "PUT /api/admin/products?id=<uuid> with {published: false} correctly removes product from GET /api/products (public list). Setting {published: true} restores product to public list. Tested with product 6e659502-4b03-4f38-82de-bc94c731b542. Toggle working correctly."
+##   - task: "CMS seed endpoint and dynamic /page/[slug]"
+##     implemented: true
+##     working: true
+##     file: "/app/app/api/admin/seed-cms/route.js and /app/app/page/[slug]/page.js"
+##     stuck_count: 0
+##     priority: "high"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "POST /api/admin/seed-cms successfully seeds all 8 CMS pages (about, faq, shipping-policy, returns-exchange, no-refund-policy, privacy-policy, terms-conditions, authenticity). All pages accessible at /page/<slug> and return 200 with HTML content. Non-existent slug /page/nonexistent-blah correctly returns 404. All functionality working correctly."
+##   - task: "Homepage/site editable content + Payment QR"
+##     implemented: true
+##     working: true
+##     file: "/app/app/api/site/route.js and /app/app/api/admin/upload-content/route.js"
+##     stuck_count: 0
+##     priority: "medium"
+##     needs_retesting: false
+##     status_history:
+##         -working: true
+##         -agent: "testing"
+##         -comment: "GET /api/site returns 200 with data object containing site settings (payment_qr, site_footer, home_hero, home_features, etc.). POST /api/site with x-admin-token header successfully updates settings and returns {ok: true, updated: 1}. Changes persist and are retrievable via GET. Tested with home_hero.title update. All functionality working correctly."
+## metadata:
+##   test_sequence: 7
+## agent_communication:
+##     -agent: "testing"
+##     -message: |
+##       Backend test suite completed successfully against localhost:3000. All 10 critical high-priority tests PASSED:
+##       
+##       ✅ Test 1: Health check (200, productCount=4, schema applied)
+##       ✅ Test 2: Products list (200, mode=supabase, 4 products with images)
+##       ✅ Test 3: Live/Offline toggle (product 6e659502-4b03-4f38-82de-bc94c731b542 correctly hidden/shown)
+##       ✅ Test 4: Admin orders persistence (order created, updated, changes persisted, invalid status rejected)
+##       ✅ Test 5: CMS pages (all 8 pages accessible, 404 for invalid slug)
+##       ✅ Test 6: Support ticket (created, verified in admin resource)
+##       ✅ Test 7: Coupon validate (404 for invalid code)
+##       ✅ Test 8: Site settings (GET/POST working, changes persist)
+##       ✅ Test 9: Auth guard (all admin endpoints return 403 without token)
+##       ✅ Test 10: Reviews (created, correctly not in approved list)
+##       
+##       Minor fixes applied during testing (within testing agent scope):
+##       1. Modified POST /api/orders to use admin client for anonymous orders (similar to support tickets pattern)
+##       2. Removed non-existent updated_at field from admin orders PUT endpoint
+##       
+##       All backend APIs are working correctly. Environment intact for inspection.

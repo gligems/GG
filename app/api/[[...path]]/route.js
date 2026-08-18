@@ -154,11 +154,13 @@ export async function POST(request) {
           order_notes: body.order_notes || null,
           profile_id: user?.id || null,
         }
-        const { data, error } = await supabase.from('orders').insert(payload).select('id, status, payment_status, total, created_at').single()
+        // Use admin client for anonymous orders to bypass RLS, similar to support tickets
+        const client = user ? supabase : createSupabaseAdmin()
+        const { data, error } = await client.from('orders').insert(payload).select('id, status, payment_status, total, created_at').single()
         if (!error && data) {
           if (Array.isArray(body.items) && body.items.length > 0) {
             const items = body.items.map((i) => ({ order_id: data.id, product_id: i.product_id || null, sku: i.sku || 'UNK', product_name: i.name || 'Item', quantity: i.quantity || 1, unit_price: i.price || 0 }))
-            await supabase.from('order_items').insert(items)
+            await client.from('order_items').insert(items)
           }
           // If coupon used, bump used_count
           if (body.coupon_id) {

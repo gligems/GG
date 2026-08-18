@@ -32,7 +32,6 @@ export async function PUT(request) {
   if (typeof body.courier === 'string') patch.courier = body.courier
   if (typeof body.order_notes === 'string') patch.order_notes = body.order_notes
   if (Object.keys(patch).length === 0) return NextResponse.json({ error: 'No fields to update' }, { status: 400 })
-  patch.updated_at = new Date().toISOString()
   const admin = createSupabaseAdmin()
   const { data, error } = await admin.from('orders').update(patch).eq('id', id).select().single()
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
