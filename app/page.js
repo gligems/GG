@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Heart, Menu, Search, ShoppingBag, SlidersHorizontal, Star, Tag, User, X, ZoomIn } from 'lucide-react'
+import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Heart, Menu, Search, ShoppingBag, SlidersHorizontal, Star, Tag, User, X, ZoomIn } from 'lucide-react'
 import { createSupabaseBrowser } from '@/lib/supabase/client'
 
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1543295204-2ae345412549?crop=entropy&cs=srgb&fm=jpg&q=85&w=800'
@@ -251,7 +251,6 @@ export default function App() {
   const [orderPlaced, setOrderPlaced] = useState(false)
   const [notice, setNotice] = useState('')
   const [products, setProducts] = useState([])
-  const [health, setHealth] = useState({ ok: false, supabase: { configured: false, schemaApplied: false, productCount: 0 } })
   const [mode, setMode] = useState('loading')
   const [openProduct, setOpenProduct] = useState(null)
   const [session, setSession] = useState(null)
@@ -260,12 +259,15 @@ export default function App() {
   const [coupon, setCoupon] = useState({ code: '', applied: null, error: '', busy: false })
   const [site, setSite] = useState({})
   const [lastOrder, setLastOrder] = useState(null)
+  const [showTop, setShowTop] = useState(false)
 
   useEffect(() => {
-    fetch('/api/health').then((r) => r.json()).then(setHealth).catch(() => {})
     fetch('/api/products').then((r) => r.json()).then((json) => { setProducts(json.data || []); setMode(json.mode || 'demo') }).catch(() => setMode('demo'))
     fetch('/api/banners').then((r) => r.json()).then((j) => setBanners(j.data || [])).catch(() => {})
     fetch('/api/site').then((r) => r.json()).then((j) => setSite(j.data || {})).catch(() => {})
+    const onScroll = () => setShowTop(window.scrollY > 700)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
     if (supabase) {
       supabase.auth.getSession().then(({ data }) => setSession(data.session))
       const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
@@ -320,23 +322,18 @@ export default function App() {
 
   const activeFilterCount = Object.values(filters).filter((v) => v !== null && v !== '').length
   const addToCart = (product) => { setCart([...cart, product]); setNotice(`${product.name} added to your bag`); setTimeout(() => setNotice(''), 2400) }
-  const supaLive = mode === 'supabase' && health?.supabase?.schemaApplied
 
   return (
     <main className="min-h-screen bg-[#fffdfa] text-[#2c2925]">
-      <div className="flex items-center justify-center gap-3 border-b border-[#f1efeb] bg-white px-4 py-2 text-center text-[9px] uppercase tracking-[0.24em] text-[#8f8a82]">
-        <span className="hidden sm:inline">Complimentary insured shipping on orders above ₹25,000</span>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[8px] tracking-[0.14em] ${supaLive ? 'bg-[#eaf3ea] text-[#2f6b34]' : 'bg-[#f8e5e1] text-[#a34d43]'}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${supaLive ? 'bg-[#2f6b34]' : 'bg-[#a34d43]'}`} />
-          {supaLive ? `Supabase connected · ${products.length} products` : 'Demo mode'}
-        </span>
+      <div className="hidden items-center justify-center border-b border-[#f1efeb] bg-white px-4 py-2 text-center text-[9px] uppercase tracking-[0.24em] text-[#8f8a82] sm:flex">
+        <span>Complimentary insured shipping on orders above ₹25,000</span>
       </div>
       <header className="sticky top-0 z-30 border-b border-[#eee8df] bg-[#fffdfa]/95 backdrop-blur">
         <div className="mx-auto flex h-[68px] max-w-[1400px] items-center justify-between px-5 lg:px-10">
           <button className="lg:hidden" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu">{menuOpen ? <X /> : <Menu />}</button>
           <a href="#top" className="flex flex-col items-center leading-none"><span className="font-serif text-[18px] tracking-[0.28em] text-[#3c3935]">GG</span><span className="mt-1 text-[7px] uppercase tracking-[0.34em] text-[#99938b]">GLI Gems</span></a>
           <nav className={`${menuOpen ? 'absolute left-0 right-0 top-[68px] flex' : 'hidden'} flex-col gap-5 border-b border-[#eee8df] bg-[#fffdfa] p-6 text-xs uppercase tracking-[0.18em] lg:static lg:flex lg:flex-row lg:border-0 lg:bg-transparent lg:p-0`}>
-            <a href="#collection" className="hover:text-[#a87d4d]">Gemstones</a><a href="#collection" className="hover:text-[#a87d4d]">Jewellery</a><a href="/journal" className="hover:text-[#a87d4d]">Journal</a><a href="/contact" className="hover:text-[#a87d4d]">Contact</a><a href="/account" className="hover:text-[#a87d4d]">Account</a><a href="/admin" className="hover:text-[#a87d4d]">Admin</a>
+            <a href="#collection" className="hover:text-[#a87d4d]">Gemstones</a><a href="#collection" className="hover:text-[#a87d4d]">Jewellery</a><a href="/journal" className="hover:text-[#a87d4d]">Journal</a><a href="/contact" className="hover:text-[#a87d4d]">Contact</a><a href="/account" className="hover:text-[#a87d4d]">Account</a>
           </nav>
           <div className="flex items-center gap-4">
             <button aria-label="Search" onClick={() => document.getElementById('search')?.focus()}><Search size={15} strokeWidth={1.4} /></button>
@@ -407,16 +404,18 @@ export default function App() {
       <footer className="bg-[#292620] text-[#f4eee5]">
         <div className="mx-auto grid max-w-[1400px] gap-12 px-5 py-16 sm:grid-cols-2 lg:grid-cols-4 lg:px-10">
           <div><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center bg-[#e8d9c4] font-serif text-[#292620]">GG</span><span className="font-serif text-2xl">GLI <i>Gems</i></span></div><p className="mt-5 max-w-xs text-sm leading-6 text-[#bdb1a3]">{site.site_footer?.tagline || 'A modern gemstone house for stones with a story.'}</p></div>
-          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Explore</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><p>Gemstones</p><p>Jewellery</p><p>Rudraksha</p><p>New arrivals</p></div></div>
-          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Client care</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><a href="/journal" className="block hover:text-white">Journal</a><a href="/contact" className="block hover:text-white">Contact an expert</a><p>Authenticity</p><p>Shipping & returns</p><a href="/account" className="block hover:text-white">Track an order</a></div></div>
-          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Private appointments</p><p className="mt-5 text-sm leading-6 text-[#bdb1a3]">Let us help you find a stone that feels unmistakably yours.</p><a href="/admin" className="mt-5 inline-block border border-[#6f6253] px-4 py-3 text-[10px] uppercase tracking-[0.16em]">Admin sign-in</a></div>
+          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Explore</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><a href="/#collection" className="block hover:text-white">Gemstones</a><a href="/#collection" className="block hover:text-white">Jewellery</a><a href="/#collection" className="block hover:text-white">Rudraksha</a><a href="/#collection" className="block hover:text-white">New arrivals</a></div></div>
+          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Client care</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><a href="/journal" className="block hover:text-white">Journal</a><a href="/contact" className="block hover:text-white">Contact an expert</a><a href="/page/authenticity" className="block hover:text-white">Authenticity</a><a href="/page/shipping-policy" className="block hover:text-white">Shipping policy</a><a href="/page/returns-exchange" className="block hover:text-white">Returns & exchange</a><a href="/account" className="block hover:text-white">Track an order</a></div></div>
+          <div><p className="text-[10px] uppercase tracking-[0.2em] text-[#c8a77b]">Legal</p><div className="mt-5 space-y-3 text-sm text-[#d2c9be]"><a href="/page/privacy-policy" className="block hover:text-white">Privacy policy</a><a href="/page/no-refund-policy" className="block hover:text-white">No refund policy</a><a href="/page/terms-conditions" className="block hover:text-white">Terms & conditions</a><a href="/page/faq" className="block hover:text-white">FAQ</a><a href="/page/about" className="block hover:text-white">About GLI Gems</a></div></div>
         </div>
-        <div className="mx-auto flex max-w-[1400px] justify-between border-t border-[#494239] px-5 py-5 text-[10px] uppercase tracking-[0.15em] text-[#9f9589] lg:px-10"><span>© 2026 GLI Gems</span><span>{supaLive ? `● Supabase live · ${products.length} products` : '● Demo mode'}</span></div>
+        <div className="mx-auto flex max-w-[1400px] flex-col items-start justify-between gap-2 border-t border-[#494239] px-5 py-5 text-[10px] uppercase tracking-[0.15em] text-[#9f9589] sm:flex-row lg:px-10"><span>© 2026 GLI Gems · All rights reserved</span><span>Crafted with care in India</span></div>
       </footer>
 
       {openProduct && <ProductDetailModal product={openProduct} onClose={() => setOpenProduct(null)} onAdd={addToCart} wishlist={wishlist} onToggleWishlist={onToggleWishlist} session={session} />}
       <FilterDrawer open={filterOpen} onClose={() => setFilterOpen(false)} filters={filters} setFilters={setFilters} products={products} />
       {notice && <div className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 bg-[#2c2925] px-5 py-3 text-center text-sm text-white shadow-lg"><Check size={16} className="shrink-0 text-[#d3b182]" /> {notice}</div>}
+
+      {showTop && <button aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="fixed bottom-5 right-5 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#2c2925] text-white shadow-lg transition hover:bg-[#a87d4d]"><ArrowUp size={18} /></button>}
 
       {showCart && (
         <div className="fixed inset-0 z-40 bg-[#2c2925]/40" onClick={() => setShowCart(false)}>

@@ -290,6 +290,10 @@ function ProductEditor() {
       setTimeout(() => setMsg(''), 2500)
     } catch (e) { alert(e.message) } finally { setBusy(false) }
   }
+  async function togglePublished(p) {
+    await fetch(`/api/admin/products?id=${p.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ published: !p.published }) })
+    refresh()
+  }
   async function remove(p) {
     if (!confirm(`Delete ${p.name}?`)) return
     await fetch(`/api/admin/products?id=${p.id}`, { method: 'DELETE' })
@@ -335,7 +339,7 @@ function ProductEditor() {
           <td>₹{Number(p.price || 0).toLocaleString('en-IN')}</td>
           <td>{p.stock_quantity}</td>
           <td>{p.certificates ? <FileIcon size={13} className="text-[#4a7047]" /> : '—'}</td>
-          <td><span className={`rounded-full px-2 py-1 text-[10px] ${p.published ? 'bg-[#e6f0e6] text-[#43704c]' : 'bg-[#fff1d9] text-[#916e35]'}`}>{p.published ? 'Live' : 'Draft'}</span></td>
+          <td><button onClick={() => togglePublished(p)} title="Click to toggle Live/Offline" className={`rounded-full px-3 py-1 text-[10px] uppercase tracking-[0.12em] ${p.published ? 'bg-[#e6f0e6] text-[#43704c] hover:bg-[#d7e6d8]' : 'bg-[#fff1d9] text-[#916e35] hover:bg-[#f4e3c1]'}`}>{p.published ? '● Live' : '○ Offline'}</button></td>
           <td className="text-right"><div className="flex justify-end gap-2 pr-4"><button onClick={() => openEdit(p)} className="text-[#84796d] hover:text-[#2c2925]"><Edit3 size={14} /></button><button onClick={() => remove(p)} className="text-[#a34d43] hover:text-[#7c2a24]"><Trash2 size={14} /></button></div></td>
         </tr>
       ))}</tbody></table></div>
@@ -369,7 +373,7 @@ function ProductEditor() {
                 <label className="sm:col-span-2 text-xs">Description<textarea rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
                 <label className="sm:col-span-2 text-xs">Astrological information<textarea rows="2" value={form.astrological_information} onChange={(e) => setForm({ ...form, astrological_information: e.target.value })} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5" /></label>
                 <div className="sm:col-span-2 flex flex-wrap gap-4 border-y border-[#eee8df] py-4 text-xs">
-                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })} /> Published</label>
+                  <label className="flex items-center gap-2"><input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })} /> Live on storefront</label>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} /> Featured</label>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={form.best_seller} onChange={(e) => setForm({ ...form, best_seller: e.target.checked })} /> Best seller</label>
                   <label className="flex items-center gap-2"><input type="checkbox" checked={form.new_arrival} onChange={(e) => setForm({ ...form, new_arrival: e.target.checked })} /> New arrival</label>
@@ -419,21 +423,30 @@ function CertificateUploader({ onUpload }) {
 
 function OrdersView({ supabase }) {
   const [orders, setOrders] = useState([])
+  const [saving, setSaving] = useState(null)
   async function refresh() {
-    const { data } = await supabase.from('orders').select('*, order_items(*)').order('created_at', { ascending: false }).limit(100)
-    setOrders(data || [])
+    const res = await fetch('/api/admin/orders')
+    const json = await res.json()
+    setOrders(json.data || [])
   }
   useEffect(() => { refresh() /* eslint-disable-next-line */ }, [])
+  async function update(id, patch) {
+    setSaving(id)
+    const res = await fetch(`/api/admin/orders?id=${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) })
+    if (!res.ok) { const j = await res.json(); alert(j.error || 'Update failed') }
+    await refresh()
+    setSaving(null)
+  }
   return (
     <div className="border border-[#e1dbd2] bg-white">
       <div className="border-b border-[#eee8df] p-5"><h3 className="font-serif text-xl">Orders ({orders.length})</h3></div>
       {orders.length === 0 ? <div className="p-10 text-center text-sm text-[#84796d]">No orders yet.</div> : (
-        <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-[#fbfaf8] text-[10px] uppercase tracking-[0.12em] text-[#a09385]"><tr><th className="p-4">Order</th><th>Items</th><th>Status</th><th>Payment</th><th>Total</th><th>When</th></tr></thead><tbody>{orders.map((o) => (
+        <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm"><thead className="bg-[#fbfaf8] text-[10px] uppercase tracking-[0.12em] text-[#a09385]"><tr><th className="p-4">Order</th><th>Items</th><th>Status</th><th>Payment</th><th>Total</th><th>When</th></tr></thead><tbody>{orders.map((o) => (
           <tr key={o.id} className="border-t border-[#f0ece6] align-top">
-            <td className="p-4 text-xs">{o.id.slice(0, 8)}</td>
+            <td className="p-4 text-xs"><span className="font-mono">{o.id.slice(0, 8)}</span>{saving === o.id && <p className="mt-1 text-[10px] text-[#a87d4d]">Saving…</p>}</td>
             <td className="text-xs">{o.order_items?.map((i) => <div key={i.id}>{i.product_name} × {i.quantity}</div>) || '—'}</td>
-            <td><select value={o.status} onChange={async (e) => { await supabase.from('orders').update({ status: e.target.value }).eq('id', o.id); refresh() }} className="border border-[#e1dbd2] bg-white px-2 py-1 text-xs">{['pending', 'confirmed', 'processing', 'packed', 'shipped', 'delivered', 'cancelled', 'returned', 'refunded'].map((s) => <option key={s}>{s}</option>)}</select></td>
-            <td><select value={o.payment_status} onChange={async (e) => { await supabase.from('orders').update({ payment_status: e.target.value }).eq('id', o.id); refresh() }} className="border border-[#e1dbd2] bg-white px-2 py-1 text-xs">{['unpaid', 'paid', 'refunded'].map((s) => <option key={s}>{s}</option>)}</select></td>
+            <td><select value={o.status} onChange={(e) => update(o.id, { status: e.target.value })} className="border border-[#e1dbd2] bg-white px-2 py-1 text-xs">{['pending', 'confirmed', 'processing', 'packed', 'shipped', 'delivered', 'cancelled', 'returned', 'refunded'].map((s) => <option key={s}>{s}</option>)}</select></td>
+            <td><select value={o.payment_status} onChange={(e) => update(o.id, { payment_status: e.target.value })} className="border border-[#e1dbd2] bg-white px-2 py-1 text-xs">{['unpaid', 'paid', 'refunded', 'failed'].map((s) => <option key={s}>{s}</option>)}</select></td>
             <td>₹{Number(o.total || 0).toLocaleString('en-IN')}</td>
             <td className="text-xs">{new Date(o.created_at).toLocaleString()}</td>
           </tr>
