@@ -637,6 +637,8 @@ export default function AdminPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [msg, setMsg] = useState('')
+  const [authMode, setAuthMode] = useState('signin')
   const [tab, setTab] = useState('Dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [stats, setStats] = useState({ products: 0, orders: 0, customers: 0, dealers: 0, tickets: 0 })
@@ -663,10 +665,17 @@ export default function AdminPage() {
   }, [session, supabase, tab])
 
   async function signIn(e) {
-    e.preventDefault(); setError('')
+    e.preventDefault(); setError(''); setMsg('')
     if (!supabase) return setError('Supabase not configured')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) setError(error.message)
+    if (authMode === 'signin') {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) setError(error.message)
+    } else {
+      const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+      if (error) setError(error.message)
+      else setMsg(`If an admin account exists for ${email}, a password reset link has been sent.`)
+    }
   }
   async function signOut() { await supabase.auth.signOut() }
 
@@ -676,13 +685,18 @@ export default function AdminPage() {
     <main className="grid min-h-screen place-items-center bg-[#fffdfa] px-5 text-[#2c2925]">
       <div className="w-full max-w-sm border border-[#eee8df] bg-white p-8">
         <p className="text-[10px] uppercase tracking-[0.24em] text-[#a87d4d]">GLI Gems · Admin</p>
-        <h1 className="mt-2 font-serif text-3xl">Sign in</h1>
+        <h1 className="mt-2 font-serif text-3xl">{authMode === 'signin' ? 'Sign in' : 'Reset password'}</h1>
+        {authMode === 'forgot' && <p className="mt-3 text-xs leading-5 text-[#84796d]">Enter your admin email. We&apos;ll send a secure reset link.</p>}
         <form onSubmit={signIn} className="mt-6 space-y-4">
           <label className="block text-xs">Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>
-          <label className="block text-xs">Password<input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>
-          <button className="w-full bg-[#2c2925] py-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white">Sign in</button>
+          {authMode === 'signin' && <label className="block text-xs">Password<input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>}
+          <button className="w-full bg-[#2c2925] py-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white">{authMode === 'signin' ? 'Sign in' : 'Send reset link'}</button>
           {error && <p className="text-xs text-[#a34d43]">{error}</p>}
+          {msg && <p className="text-xs text-[#4a7047]">{msg}</p>}
         </form>
+        <div className="mt-4 text-right">
+          <button onClick={() => { setAuthMode(authMode === 'signin' ? 'forgot' : 'signin'); setError(''); setMsg('') }} className="text-[10px] uppercase tracking-[0.16em] text-[#a87d4d] hover:text-[#8f693f]">{authMode === 'signin' ? 'Forgot password?' : 'Back to sign in'}</button>
+        </div>
       </div>
     </main>
   )

@@ -8,7 +8,7 @@ function AccountInner() {
   const [supabase] = useState(() => createSupabaseBrowser())
   const [session, setSession] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [mode, setMode] = useState('signin') // signin | signup
+  const [mode, setMode] = useState('signin') // signin | signup | forgot
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
@@ -47,11 +47,16 @@ function AccountInner() {
     if (mode === 'signin') {
       const { error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) setError(error.message)
-    } else {
+    } else if (mode === 'signup') {
       const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: fullName } } })
       if (error) return setError(error.message)
       if (data.user && !data.session) setMsg('Check your inbox to confirm the email address.')
       else setMsg('Account created. Welcome!')
+    } else if (mode === 'forgot') {
+      const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
+      if (error) setError(error.message)
+      else setMsg(`If an account exists for ${email}, a password reset link has been sent.`)
     }
   }
   async function signOut() { await supabase.auth.signOut() }
@@ -67,16 +72,26 @@ function AccountInner() {
     <main className="grid min-h-screen place-items-center bg-[#fffdfa] px-5 text-[#2c2925]">
       <div className="w-full max-w-sm border border-[#eee8df] bg-white p-8">
         <p className="text-[10px] uppercase tracking-[0.24em] text-[#a87d4d]">GLI Gems</p>
-        <h1 className="mt-2 font-serif text-3xl">{mode === 'signin' ? 'Sign in' : 'Create account'}</h1>
+        <h1 className="mt-2 font-serif text-3xl">{mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Reset your password'}</h1>
+        {mode === 'forgot' && <p className="mt-3 text-xs leading-5 text-[#84796d]">Enter your email and we'll send a secure link to set a new password.</p>}
         <form onSubmit={submit} className="mt-6 space-y-4">
           {mode === 'signup' && <label className="block text-xs">Full name<input required value={fullName} onChange={(e) => setFullName(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>}
           <label className="block text-xs">Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>
-          <label className="block text-xs">Password<input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>
-          <button className="w-full bg-[#2c2925] py-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white">{mode === 'signin' ? 'Sign in' : 'Create account'}</button>
+          {mode !== 'forgot' && <label className="block text-xs">Password<input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1.5 w-full border border-[#e1dbd2] px-3 py-2.5 outline-none focus:border-[#a87d4d]" /></label>}
+          <button className="w-full bg-[#2c2925] py-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-white">{mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link'}</button>
           {error && <p className="text-xs text-[#a34d43]">{error}</p>}
           {msg && <p className="text-xs text-[#4a7047]">{msg}</p>}
         </form>
-        <p className="mt-6 text-xs text-[#84796d]">{mode === 'signin' ? "New to GLI Gems?" : 'Already a client?'} <button onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setError('') }} className="font-semibold text-[#a87d4d] underline">{mode === 'signin' ? 'Create account' : 'Sign in'}</button></p>
+        {mode === 'signin' && (
+          <div className="mt-4 text-right">
+            <button onClick={() => { setMode('forgot'); setError(''); setMsg('') }} className="text-[10px] uppercase tracking-[0.16em] text-[#a87d4d] hover:text-[#8f693f]">Forgot password?</button>
+          </div>
+        )}
+        <p className="mt-6 text-xs text-[#84796d]">
+          {mode === 'signin' && <>New to GLI Gems? <button onClick={() => { setMode('signup'); setError(''); setMsg('') }} className="font-semibold text-[#a87d4d] underline">Create account</button></>}
+          {mode === 'signup' && <>Already a client? <button onClick={() => { setMode('signin'); setError(''); setMsg('') }} className="font-semibold text-[#a87d4d] underline">Sign in</button></>}
+          {mode === 'forgot' && <>Remembered it? <button onClick={() => { setMode('signin'); setError(''); setMsg('') }} className="font-semibold text-[#a87d4d] underline">Back to sign in</button></>}
+        </p>
         <p className="mt-6 text-[10px] text-[#a09385]"><a href="/" className="underline">← Back to storefront</a></p>
       </div>
     </main>
